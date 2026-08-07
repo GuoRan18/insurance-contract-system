@@ -7,7 +7,7 @@ WORKDIR /app
 
 # 先复制依赖描述文件，利用 Docker 缓存层
 COPY package.json package-lock.json ./
-RUN npm ci --only=production=false
+RUN npm ci
 
 # 复制源码并构建
 COPY . .
