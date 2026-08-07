@@ -1,0 +1,6 @@
+﻿PID=23964 PPID=24468 CMD="C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe"  "C:\Users\1\.workbuddy\plugins\cache\workbuddy-builtin\weixinpay\1.5.111/dist/mcp-server.mjs"
+PID=27084 PPID=17948 CMD="C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe"  "C:\Users\1\.workbuddy\plugins\cache\workbuddy-builtin\weixinpay\1.5.111/dist/mcp-server.mjs"
+PID=18788 PPID=25372 CMD=C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe C:\Users\1\.workbuddy\binaries\node\versions\22.22.2/node_modules/npm/bin/npm-cli.js install --no-fund --no-audit
+PID=11616 PPID=3316 CMD=C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe C:\Users\1\.workbuddy\binaries\node\versions\22.22.2/node_modules/npm/bin/npm-cli.js install --no-fund --no-audit --prefer-offline --registry=https://registry.npmmirror.com/
+PID=20268 PPID=26712 CMD=C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe C:\Users\1\.workbuddy\binaries\node\versions\22.22.2/node_modules/npm/bin/npm-cli.js install --no-fund --no-audit --prefer-offline --registry=https://registry.npmmirror.com/ --loglevel=http
+PID=25432 PPID=24024 CMD=C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe C:\Users\1\.workbuddy\binaries\node\versions\22.22.2/node_modules/npm/bin/npm-cli.js install --no-fund --no-audit --registry=https://registry.npmmirror.com/ --loglevel=http

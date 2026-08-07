@@ -1,0 +1,137 @@
+classDiagram
+    direction LR
+
+    class AppData {
+        +number schemaVersion  «2»
+        +FrameworkContract[] frameworkContracts
+        +BusinessContract[] businessContracts
+        +RenewalTask[] renewalTasks
+        +ContractAttachment[] attachments  «v2 新增»
+        +AppSettings settings
+        +string exportedAt
+    }
+
+    class ContractAttachment {
+        +string id
+        +string fileId  «= att_$id»
+        +ContractKind ownerKind
+        +string ownerId  «合同内部主键»
+        +string ownerContractNo  «编号快照»
+        +string fileName
+        +AttachmentExt fileExt
+        +string mimeType
+        +number size  «字节»
+        +AttachmentCategory category
+        +string uploadedAt
+        +string uploadedBy
+        +string note
+        +boolean missing
+    }
+
+    class FrameworkContract {
+        +string id
+        +string contractNo
+        +LogEntry[] logs
+    }
+
+    class BusinessContract {
+        +string id
+        +string contractNo
+        +LogEntry[] logs
+    }
+
+    class LogEntry {
+        +string id
+        +string timestamp
+        +string operator
+        +LogAction action  «+上传附件 +删除附件»
+        +string detail
+    }
+
+    AppData "1" *-- "0..*" ContractAttachment : attachments
+    ContractAttachment "0..*" --> "1" FrameworkContract : ownerKind=framework & ownerId
+    ContractAttachment "0..*" --> "1" BusinessContract : ownerKind=business & ownerId
+    FrameworkContract "1" *-- "0..*" LogEntry : logs
+    BusinessContract "1" *-- "0..*" LogEntry : logs
+
+    class AttachmentDomain {
+        <<module 纯函数>>
+        +validateAttachmentFile(input, opts) string|null
+        +createAttachment(input, owner, uploadedBy, now, note) ContractAttachment
+        +attachmentsOf(list, ownerKind, ownerId) ContractAttachment[]
+        +attachmentCountMap(list) Record
+        +formatFileSize(bytes) string
+        +fileExtOf(fileName) string
+        +attachmentCategoryOf(ext) AttachmentCategory|null
+        +makeFileId(id) string
+        +uploadLogDetail(a) string
+        +deleteLogDetail(a) string
+        +mergeAttachments(current, imported) ContractAttachment[]
+        +orphanAttachments(list, fwIds, bzIds) ContractAttachment[]
+    }
+
+    class AttachmentStorage {
+        <<module 副作用 · IndexedDB>>
+        +ATTACHMENT_DB_NAME string
+        +ATTACHMENT_STORE string
+        +isAttachmentStorageAvailable() boolean
+        +openAttachmentDb() Promise~IDBDatabase~
+        +putFile(fileId, blob) Promise~void~
+        +getFile(fileId) Promise~Blob~
+        +hasFiles(fileIds) Promise~Set~
+        +deleteFile(fileId) Promise~void~
+        +deleteFiles(fileIds) Promise~void~
+        +clearAll() Promise~void~
+    }
+
+    class AttachmentStorageError {
+        <<Error>>
+        +AttachmentStorageErrorCode code
+        +string message  «中文，可直接 toast»
+    }
+
+    class BackupDomain {
+        <<module 纯函数 · 改>>
+        +createEmptyAppData() AppData
+        +migrateAppData(raw) AppData
+        +parseAppData(text) ImportResult
+        +mergeImported(cur, imp, mode) AppData
+    }
+
+    class AppReducer {
+        <<纯函数 · 改>>
+        +ADD_ATTACHMENT
+        +UPDATE_ATTACHMENT
+        +REMOVE_ATTACHMENT
+        +REMOVE_ATTACHMENTS_BY_OWNER
+        +APPEND_CONTRACT_LOG
+    }
+
+    class UseAttachments {
+        <<hook 返回值>>
+        +ContractAttachment[] list
+        +number count
+        +boolean uploading
+        +boolean storageReady
+        +Set missingIds
+        +upload(file) Promise~ActionResult~
+        +uploadMany(files) Promise~ActionResult~
+        +remove(attachmentId) Promise~ActionResult~
+        +loadBlob(attachmentId) Promise~Blob~
+        +updateNote(attachmentId, note) ActionResult
+    }
+
+    class AttachmentSection {
+        <<React 组件>>
+        +ownerKind ContractKind
+        +ownerId string
+    }
+
+    AttachmentStorage ..> AttachmentStorageError : throws
+    UseAttachments ..> AttachmentDomain : 校验/构造/筛选
+    UseAttachments ..> AttachmentStorage : 本体读写
+    UseAttachments ..> AppReducer : dispatch
+    AttachmentSection ..> UseAttachments : 唯一数据入口
+    AttachmentSection ..> AttachmentDomain : 只读格式化
+    BackupDomain ..> AttachmentDomain : mergeAttachments / fileExtOf
+    AttachmentDomain ..> ContractAttachment : 产出

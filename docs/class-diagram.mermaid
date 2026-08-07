@@ -1,0 +1,240 @@
+classDiagram
+    direction LR
+
+    class AppData {
+        +number schemaVersion
+        +FrameworkContract[] frameworkContracts
+        +BusinessContract[] businessContracts
+        +RenewalTask[] renewalTasks
+        +AppSettings settings
+        +string exportedAt
+    }
+
+    class AppSettings {
+        +string signingEntity
+        +number defaultRemindDays
+        +string defaultOperator
+    }
+
+    class FrameworkContract {
+        +string id
+        +string contractNo
+        +string insurerName
+        +string signingEntity
+        +ContractType contractType
+        +string signDate
+        +string effectiveDate
+        +number termMonths
+        +string expiryDate
+        +boolean expiryDateOverridden
+        +FrameworkStatus status
+        +RenewalMode renewalMode
+        +number remindDays
+        +InsuranceType[] businessScope
+        +string contactPerson
+        +string contactPhone
+        +string remark
+        +RenewalRecord[] renewalHistory
+        +string createdAt
+        +string updatedAt
+        +LogEntry[] logs
+    }
+
+    class BusinessContract {
+        +string id
+        +string contractNo
+        +string clientName
+        +string projectName
+        +string frameworkContractNo
+        +string insurer
+        +InsuranceType insuranceType
+        +number sumInsured
+        +number premium
+        +number commissionRate
+        +number commissionAmount
+        +boolean commissionOverridden
+        +string policyNo
+        +string insuranceStart
+        +string insuranceEnd
+        +string signDate
+        +PerformanceStatus performanceStatus
+        +PaymentStatus paymentStatus
+        +BusinessStatus status
+        +number remindDays
+        +string handler
+        +string remark
+        +string createdAt
+        +string updatedAt
+        +LogEntry[] logs
+    }
+
+    class RenewalRecord {
+        +string id
+        +string renewalDate
+        +string previousExpiryDate
+        +string newExpiryDate
+        +string operator
+        +string note
+    }
+
+    class LogEntry {
+        +string id
+        +string timestamp
+        +string operator
+        +LogAction action
+        +string detail
+    }
+
+    class RenewalTask {
+        +string id
+        +string key
+        +string frameworkId
+        +string frameworkContractNo
+        +string insurerName
+        +string expiryDate
+        +RenewalMode renewalMode
+        +RenewalTaskStatus status
+        +string createdAt
+        +string closedAt
+        +string closeReason
+        +string operator
+    }
+
+    class WarningItem {
+        +string id
+        +ContractKind kind
+        +string contractId
+        +string contractNo
+        +string title
+        +string targetDate
+        +number daysLeft
+        +WarningLevel level
+        +ContractStatus status
+    }
+
+    AppData "1" *-- "1" AppSettings : 包含
+    AppData "1" *-- "0..*" FrameworkContract : 包含
+    AppData "1" *-- "0..*" BusinessContract : 包含
+    AppData "1" *-- "0..*" RenewalTask : 包含
+    FrameworkContract "1" *-- "0..*" RenewalRecord : renewalHistory
+    FrameworkContract "1" *-- "0..*" LogEntry : logs
+    BusinessContract "1" *-- "0..*" LogEntry : logs
+    BusinessContract "0..*" --> "1" FrameworkContract : frameworkContractNo 外键
+    RenewalTask "0..*" --> "1" FrameworkContract : frameworkId 外键
+    WarningItem ..> FrameworkContract : 由...派生
+    WarningItem ..> BusinessContract : 由...派生
+
+    class DateUtils {
+        <<module 纯函数>>
+        +todayStr() string
+        +isValidDateString(s) boolean
+        +addMonths(date, months) string
+        +calcExpiryDate(effectiveDate, termMonths) string
+        +daysUntil(target, today) number
+        +nowIso() string
+    }
+
+    class StatusDomain {
+        <<module 纯函数>>
+        +getWarningLevel(daysLeft, remindDays) WarningLevel
+        +deriveFrameworkStatus(c, today) FrameworkStatus
+        +deriveBusinessStatus(c, today) BusinessStatus
+        +canTransition(from, to, kind) boolean
+        +applyTransition(contract, to, opts) TransitionResult
+        +refreshFrameworkStatuses(list, today) RefreshResult
+        +refreshBusinessStatuses(list, today) RefreshResult
+    }
+
+    class ContractOps {
+        <<module 纯函数>>
+        +nextContractNo(kind, existingNos, year) string
+        +calcCommission(premium, rate) number
+        +createFrameworkContract(values, operator) FrameworkContract
+        +updateFrameworkContract(prev, values, operator) FrameworkContract
+        +createBusinessContract(values, operator) BusinessContract
+        +updateBusinessContract(prev, values, operator) BusinessContract
+        +validateFramework(values, existingNos) ValidationResult
+        +validateBusiness(values, existingNos, frameworkNos) ValidationResult
+        +canDeleteFramework(framework, businesses) DeleteGuard
+        +describeChanges(prev, next, labels) string
+        +makeLog(action, operator, detail) LogEntry
+    }
+
+    class RenewalDomain {
+        <<module 纯函数>>
+        +renewalTaskKey(frameworkId, expiryDate) string
+        +shouldGenerateRenewalTask(c, today) boolean
+        +generateRenewalTasks(frameworks, existing, today) RenewalTask[]
+        +renewFramework(contract, opts) RenewResult
+        +startRenewal(contract, operator) TransitionResult
+        +completeRenewalTask(task, operator) RenewalTask
+        +closeRenewalTask(task, reason, operator) CloseResult
+    }
+
+    class QueryDomain {
+        <<module 纯函数>>
+        +filterFrameworks(list, filter) FrameworkContract[]
+        +filterBusinesses(list, filter) BusinessContract[]
+        +buildWarningList(fws, bcs, today) WarningItem[]
+        +calcDashboardStats(data, today) DashboardStats
+        +findBusinessesByFrameworkNo(list, no) BusinessContract[]
+        +summarizeBusinesses(list) RelationSummary
+    }
+
+    class BackupDomain {
+        <<module 纯函数>>
+        +createEmptyAppData() AppData
+        +serializeAppData(data) string
+        +parseAppData(rawText) ImportResult
+        +migrateAppData(raw) AppData
+        +mergeImported(current, imported, mode) AppData
+    }
+
+    class AppStorage {
+        <<module 副作用>>
+        +STORAGE_KEY string
+        +isStorageAvailable() boolean
+        +loadAppData() AppData
+        +saveAppData(data) void
+        +clearAppData() void
+    }
+
+    class AppProvider {
+        <<React Context>>
+        +useAppData() AppData
+        +useAppDispatch() Dispatch
+        +useContracts() ContractActions
+    }
+
+    class ContractActions {
+        <<hook 返回值>>
+        +addFramework(values) Result
+        +editFramework(id, values) Result
+        +removeFramework(id) Result
+        +terminateFramework(id, reason) Result
+        +startFrameworkRenewal(id) Result
+        +renewFrameworkById(id, opts) Result
+        +addBusiness(values) Result
+        +editBusiness(id, values) Result
+        +removeBusiness(id) Result
+        +terminateBusiness(id, reason) Result
+        +completeTask(taskId, renewOpts) Result
+        +closeTask(taskId, reason) Result
+        +refreshAll() void
+        +updateSettings(patch) void
+        +importData(data, mode) void
+        +clearAll() void
+        +loadDemo() void
+    }
+
+    AppProvider ..> AppStorage : 落盘/加载
+    AppProvider ..> ContractActions : 提供
+    ContractActions ..> ContractOps : 调用
+    ContractActions ..> RenewalDomain : 调用
+    ContractActions ..> StatusDomain : 调用
+    AppStorage ..> BackupDomain : migrateAppData
+    QueryDomain ..> StatusDomain : getWarningLevel
+    StatusDomain ..> DateUtils : daysUntil
+    ContractOps ..> DateUtils : calcExpiryDate
+    RenewalDomain ..> DateUtils : calcExpiryDate
+    RenewalDomain ..> StatusDomain : applyTransition

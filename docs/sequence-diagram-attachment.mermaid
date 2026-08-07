@@ -1,0 +1,68 @@
+sequenceDiagram
+    autonumber
+    actor U as 业务管理员
+    participant SEC as AttachmentSection
+    participant HK as useAttachments()
+    participant DA as domain/attachment
+    participant IDB as storage/attachmentStorage
+    participant RD as appReducer
+    participant LS as storage/appStorage
+    participant TS as useToast()
+
+    U->>SEC: 点击「上传附件」
+    SEC->>SEC: inputRef.current.click()（隐藏 input，accept=ATTACHMENT_ACCEPT）
+    U->>SEC: 选中「框架协议扫描件.pdf」(2.3 MB)
+    SEC->>HK: upload(file)
+
+    HK->>HK: 从 state 按 ownerId 找到合同，取 contractNo 快照
+    HK->>DA: validateAttachmentFile({name, size, type})
+    alt 校验不通过（类型/体积）
+        DA-->>HK: '文件大小 15.2 MB 超过 10 MB 上限，请压缩后再上传'
+        HK-->>SEC: {ok:false, error}
+        SEC->>TS: toast.error(error)
+        Note over HK,IDB: 未触碰 IndexedDB，未产生任何元数据
+    else 校验通过
+        DA-->>HK: null
+        HK->>DA: createAttachment(input, {kind, id, contractNo}, operator, now)
+        DA-->>HK: ContractAttachment（id / fileId=att_${id} / category='pdf'）
+        HK->>SEC: setUploading(true) → 按钮 loading+disabled
+
+        HK->>IDB: ① await putFile(fileId, file)
+        IDB->>IDB: openAttachmentDb() → readwrite 事务 → store.put(blob, fileId)
+        IDB->>IDB: 等待 tx.oncomplete（避免假成功）
+        alt 写入失败（配额/IO/不可用）
+            IDB-->>HK: throw AttachmentStorageError(code, 中文 message)
+            HK-->>SEC: {ok:false, error: message}
+            SEC->>TS: toast.error('本地存储空间不足，请删除部分附件或导出备份后清理')
+            Note over RD: 不 dispatch 任何元数据 → 无孤儿元数据（FR-ATT-018）
+        else 写入成功
+            IDB-->>HK: void
+            HK->>RD: ② dispatch(ADD_ATTACHMENT, meta)
+            HK->>DA: uploadLogDetail(meta)
+            DA-->>HK: '上传附件：框架协议扫描件.pdf（2.3 MB）'
+            HK->>RD: ③ dispatch(APPEND_CONTRACT_LOG, {kind, id, log, now})
+            RD-->>HK: 新 AppData（attachments +1，合同 logs +1，updatedAt 刷新）
+            HK-->>SEC: {ok:true, message:'附件「框架协议扫描件.pdf」已上传'}
+            SEC->>TS: toast.success(message)
+            Note over RD,LS: AppProvider 的 useEffect 监听 state 变化
+            RD->>LS: saveAppData(newState)（只含元数据，二进制不进 localStorage）
+        end
+    end
+
+    rect rgb(253, 236, 234)
+    Note over U,IDB: 删除单个附件：先元数据 → 后本体
+    U->>SEC: 点击「删除」
+    SEC->>U: ConfirmDialog「删除附件」/「确定删除附件「框架协议扫描件.pdf」？删除后不可恢复。」
+    U->>SEC: 确认
+    SEC->>HK: remove(attachmentId)
+    HK->>RD: ① dispatch(REMOVE_ATTACHMENT)
+    HK->>RD: ② dispatch(APPEND_CONTRACT_LOG, '删除附件：框架协议扫描件.pdf')
+    RD-->>SEC: 列表实时移除
+    HK->>IDB: ③ await deleteFile(fileId)
+    alt 本体删除失败
+        IDB-->>HK: throw
+        HK->>HK: console.warn（不回滚、不阻断、不 toast）
+    end
+    HK-->>SEC: {ok:true}
+    SEC->>U: toast.success('附件「框架协议扫描件.pdf」已删除')
+    end
