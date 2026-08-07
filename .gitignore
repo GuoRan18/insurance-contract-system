@@ -5,8 +5,16 @@ node_modules/
 dist/
 dist-verify/
 
+# 构建/安装缓存
+.build-tmp/
+.npm-cache/
+
 # 日志
 *.log
+
+# 临时进程文件
+procs.txt
+procs2.txt
 
 # 临时文件
 .vite/

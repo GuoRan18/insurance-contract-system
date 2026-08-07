@@ -1,2 +1,0 @@
-﻿PID=23964 CMD="C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe"  "C:\Users\1\.workbuddy\plugins\cache\workbuddy-builtin\weixinpay\1.5.111/dist/mcp-server.mjs"
-PID=27084 CMD="C:\Users\1\.workbuddy\binaries\node\versions\22.22.2\node.exe"  "C:\Users\1\.workbuddy\plugins\cache\workbuddy-builtin\weixinpay\1.5.111/dist/mcp-server.mjs"
