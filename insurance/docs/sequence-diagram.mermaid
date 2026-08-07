@@ -1,0 +1,102 @@
+%% 流程一：新建业务合同并关联框架合同
+sequenceDiagram
+    autonumber
+    actor U as 经办人
+    participant PG as BusinessContractsPage
+    participant DLG as BusinessFormDialog
+    participant OPS as domain/contractOps
+    participant AC as useContracts()
+    participant RD as appReducer
+    participant ST as storage/appStorage
+    participant TS as useToast()
+
+    U->>PG: 点击「+ 新建业务合同」
+    PG->>OPS: emptyBusinessForm(settings, existingNos, today)
+    OPS->>OPS: nextContractNo('business', existingNos, 2026)
+    OPS-->>PG: BusinessFormValues(contractNo='BZ-2026-0007')
+    PG->>DLG: open=true, initialValues, frameworkOptions
+    DLG-->>U: 弹出表单（关联框架合同为下拉，选项来自 frameworkContracts）
+
+    U->>DLG: 选择框架合同 FW-2026-002 / 填写客户·项目·险种
+    U->>DLG: 输入 保费=200000
+    DLG->>OPS: calcCommission(200000, 15)
+    OPS-->>DLG: 30000
+    DLG->>DLG: setValues({commissionAmount:30000}) 仅当 commissionOverridden=false
+    Note over DLG: 用户若手动改佣金金额 → commissionOverridden=true，此后不再自动覆盖
+
+    U->>DLG: 点击「保存」
+    DLG->>OPS: validateBusiness(values, existingNos, frameworkNos)
+    alt 校验失败
+        OPS-->>DLG: {ok:false, errors:[{field:'clientName', message:'请填写客户名称'}]}
+        DLG-->>U: 字段级红色错误提示，弹窗不关闭
+    else 校验通过
+        OPS-->>DLG: {ok:true, errors:[]}
+        DLG->>AC: addBusiness(values)
+        AC->>OPS: createBusinessContract(values, operator, today, now)
+        OPS->>OPS: 补 id/createdAt/updatedAt；重算佣金；deriveBusinessStatus；makeLog('新建')
+        OPS-->>AC: BusinessContract
+        AC->>RD: dispatch({type:'ADD_BUSINESS', payload})
+        RD-->>AC: 新的 AppData（不可变更新）
+        AC-->>DLG: {ok:true}
+        DLG->>PG: onClose()
+        PG->>TS: toast.success('业务合同 BZ-2026-0007 已创建')
+    end
+
+    Note over RD,ST: AppProvider 的 useEffect 监听 state 变化
+    RD->>ST: saveAppData(newState)
+    ST->>ST: localStorage.setItem('icms:appData', JSON.stringify(data))
+
+
+%% 流程二：续签待办生成 → 完成续签 → 状态回到「生效中」
+sequenceDiagram
+    autonumber
+    actor U as 业务管理员
+    participant APP as AppProvider(启动/跨天)
+    participant RN as domain/renewal
+    participant STA as domain/status
+    participant RD as appReducer
+    participant TD as RenewalTodoPage
+    participant DLG as RenewalDialog
+    participant AC as useContracts()
+    participant ST as storage/appStorage
+
+    Note over APP: ① 应用启动或检测到日期跨天
+    APP->>ST: loadAppData()
+    ST-->>APP: AppData（已 migrateAppData 容错补齐）
+    APP->>STA: refreshFrameworkStatuses(frameworks, today, '系统')
+    STA->>STA: deriveFrameworkStatus 逐条推导；变化则追加「状态变更」日志
+    STA-->>APP: {list: 生效中→即将到期, changed: 3}
+    APP->>STA: refreshBusinessStatuses(businesses, today, '系统')
+    STA-->>APP: {list, changed}
+    APP->>RN: generateRenewalTasks(frameworks, existingTasks, today)
+    RN->>RN: 逐条 shouldGenerateRenewalTask + key 去重（key = id::expiryDate）
+    RN-->>APP: 仅新增的 RenewalTask[]（已存在的一律跳过 → 幂等）
+    APP->>RD: dispatch({type:'REFRESH', payload:{today}})
+    RD-->>APP: 新 AppData
+    APP->>ST: saveAppData(...)
+
+    Note over U,TD: ② 处理待办
+    U->>TD: 打开「续签待办」页
+    TD-->>U: 列表：FW-2026-002 / 平安财险 / 2026-09-30 / 剩 56 天 / 黄 / open
+    U->>TD: 点击「完成续签」
+    TD->>DLG: open=true, framework=FW-2026-002
+    DLG-->>U: 预填 新生效日 = 旧到期日+1天，新期限 = 12 月，自动算出新到期日
+    U->>DLG: 确认操作人 + 备注，点击「确认续签」
+
+    DLG->>AC: completeTask(taskId, {newEffectiveDate, newTermMonths, operator, note})
+    AC->>RN: startRenewal(framework, operator)
+    RN->>STA: applyTransition(framework,'续签中',{kind:'framework'})
+    STA->>STA: canTransition('即将到期','续签中','framework') → true
+    STA-->>RN: {ok:true, contract: status='续签中' + 状态变更日志}
+    RN-->>AC: {ok:true, contract}
+    AC->>RN: renewFramework(contract, {newEffectiveDate, newTermMonths, operator, note})
+    RN->>RN: 新 expiryDate = calcExpiryDate(newEffectiveDate, newTermMonths)
+    RN->>RN: renewalHistory.push({renewalDate, previousExpiryDate, newExpiryDate, operator, note})
+    RN->>RN: status: 续签中 → 已续签 → 生效中（新周期）；写 2 条日志
+    RN-->>AC: {ok:true, contract: status='生效中', expiryDate='2027-09-30'}
+    AC->>RN: completeRenewalTask(task, operator)
+    RN-->>AC: RenewalTask(status='completed', closedAt, operator)
+    AC->>RD: dispatch({type:'UPDATE_FRAMEWORK'}) + dispatch({type:'UPDATE_RENEWAL_TASK'})
+    RD-->>AC: 新 AppData
+    AC->>ST: saveAppData(...)
+    TD-->>U: Snackbar「FW-2026-002 续签完成，新到期日 2027-09-30」；待办移入「已完成」筛选

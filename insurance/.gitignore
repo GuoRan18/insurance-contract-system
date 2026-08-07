@@ -1,0 +1,34 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+dist-verify/
+
+# 构建/安装缓存
+.build-tmp/
+.npm-cache/
+
+# 日志
+*.log
+
+# 临时进程文件
+procs.txt
+procs2.txt
+
+# 部署用打包产物（不纳入版本库）
+*.tar.gz
+*.zip
+insurance-src.tar.gz
+
+# 临时文件
+.vite/
+*.mjs
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 环境变量
+.env
+.env.local

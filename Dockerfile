@@ -7,7 +7,11 @@ WORKDIR /app
 
 # 先复制依赖描述文件，利用 Docker 缓存层
 COPY package.json package-lock.json ./
-RUN npm ci
+# 使用 npm install（而非 npm ci），可由 npm 自动解析并补齐缺失的 peer 依赖
+# （如 tailwindcss 内置 postcss-load-config 的 yaml@^2.4.2 peer），
+# 避免因 lock 文件不完整 / npm 版本差异导致构建失败。
+# 使用国内镜像源加速飞牛环境的依赖安装。
+RUN npm install --registry=https://registry.npmmirror.com --no-audit --no-fund
 
 # 复制源码并构建
 COPY . .
