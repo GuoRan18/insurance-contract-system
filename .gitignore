@@ -16,6 +16,11 @@ dist-verify/
 procs.txt
 procs2.txt
 
+# 部署用打包产物（不纳入版本库）
+*.tar.gz
+*.zip
+insurance-src.tar.gz
+
 # 临时文件
 .vite/
 *.mjs
