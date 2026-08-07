@@ -1,0 +1,8 @@
+services:
+  insurance-contract-system:
+    build: .
+    image: insurance-contract-system:latest
+    container_name: insurance-contract-system
+    ports:
+      - "8080:80"
+    restart: unless-stopped
